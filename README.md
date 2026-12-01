@@ -86,10 +86,10 @@ nano .env
 После заполнения `.env` выполните первую интерактивную авторизацию:
 
 ```bash
-.venv/bin/python main.py
+.venv/bin/python authorize.py
 ```
 
-Введите код Telegram. Когда бот успешно запустится, остановите его через `Ctrl+C` и установите фоновую службу:
+Введите свежий код Telegram. После сообщения `Telegram authorization completed` установите фоновую службу:
 
 ```bash
 ./install-service.sh

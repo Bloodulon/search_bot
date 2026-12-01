@@ -19,8 +19,8 @@ if [[ ! -x .venv/bin/python ]]; then
   exit 1
 fi
 
-if ! find . -maxdepth 2 -name '*.session' -print -quit | grep -q .; then
-  echo "Telegram session not found. First run: .venv/bin/python main.py"
+if ! .venv/bin/python authorize.py --check; then
+  echo "Telegram session is not authorized. First run: .venv/bin/python authorize.py"
   echo "Complete Telegram authorization, then run this script again."
   exit 1
 fi

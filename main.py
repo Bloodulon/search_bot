@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 
 from aiogram import Bot
 from telethon import TelegramClient
@@ -18,7 +19,15 @@ async def main() -> None:
     storage.initialize()
 
     user_client = TelegramClient(settings.session, settings.api_id, settings.api_hash)
-    await user_client.start(phone=settings.phone)
+    await user_client.connect()
+    if not await user_client.is_user_authorized():
+        if not sys.stdin.isatty():
+            await user_client.disconnect()
+            storage.close()
+            raise RuntimeError(
+                "Telegram session is not authorized. Run '.venv/bin/python authorize.py' interactively first."
+            )
+        await user_client.start(phone=settings.phone)
 
     checker = UsernameChecker(user_client, settings.check_delay_seconds)
     dispatcher = build_dispatcher(

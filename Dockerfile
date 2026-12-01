@@ -14,6 +14,7 @@ RUN python -m pip install --upgrade pip \
 
 COPY app ./app
 COPY main.py ./main.py
+COPY authorize.py ./authorize.py
 
 RUN mkdir -p /app/data /app/sessions \
     && chown -R app:app /app
