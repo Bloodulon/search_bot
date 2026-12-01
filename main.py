@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+import asyncio
+
+from aiogram import Bot
+from telethon import TelegramClient
+
+from app.bot import build_dispatcher, run_bot
+from app.checker import UsernameChecker
+from app.config import load_settings
+from app.generator import UsernameGenerator
+from app.storage import Storage
+
+
+async def main() -> None:
+    settings = load_settings()
+    storage = Storage(settings.database_path)
+    storage.initialize()
+
+    user_client = TelegramClient(settings.session, settings.api_id, settings.api_hash)
+    await user_client.start(phone=settings.phone)
+
+    checker = UsernameChecker(user_client, settings.check_delay_seconds)
+    dispatcher = build_dispatcher(
+        checker=checker,
+        generator=UsernameGenerator(),
+        storage=storage,
+        max_hunt_count=settings.max_hunt_count,
+        allowed_user_ids=settings.allowed_user_ids,
+    )
+    bot = Bot(settings.bot_token)
+
+    try:
+        await run_bot(bot, dispatcher)
+    finally:
+        await bot.session.close()
+        await user_client.disconnect()
+        storage.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

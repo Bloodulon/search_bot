@@ -1,0 +1,141 @@
+from __future__ import annotations
+
+from aiogram import Bot, Dispatcher, Router
+from aiogram.filters import Command, CommandObject, CommandStart
+from aiogram.types import Message
+
+from app.checker import UsernameChecker
+from app.generator import UsernameGenerator
+from app.models import Availability, CheckResult
+from app.storage import Storage
+
+
+CATEGORIES = {"brandable", "dictionary", "numeric", "mixed", "pattern"}
+STATUS_LABELS = {
+    Availability.AVAILABLE: "✅ свободен",
+    Availability.OCCUPIED: "❌ занят",
+    Availability.COLLECTIBLE: "💎 продаётся на Fragment",
+    Availability.INVALID: "⚠️ некорректный",
+    Availability.ERROR: "⚠️ ошибка проверки",
+}
+
+
+def format_result(result: CheckResult, compact: bool = False) -> str:
+    header = f"@{result.username} — {STATUS_LABELS[result.availability]}"
+    if compact:
+        return f"{header} · {result.score.total}/100 · {result.score.category}"
+    score = result.score
+    detail = f"\n{result.detail}" if result.detail else ""
+    return (
+        f"{header}\n\n"
+        f"Оценка привлекательности: {score.total}/100\n"
+        f"Категория: {score.category}\n"
+        f"Редкость: {score.rarity}\n"
+        f"Краткость: {score.brevity}\n"
+        f"Запоминаемость: {score.memorability}\n"
+        f"Коммерческий потенциал: {score.commercial}\n"
+        f"Словарная ценность: {score.dictionary_value}\n"
+        f"Визуальная привлекательность: {score.visual}{detail}"
+    )
+
+
+def build_dispatcher(
+    checker: UsernameChecker,
+    generator: UsernameGenerator,
+    storage: Storage,
+    max_hunt_count: int,
+    allowed_user_ids: frozenset[int],
+) -> Dispatcher:
+    router = Router()
+
+    async def require_access(message: Message) -> bool:
+        user_id = message.from_user.id if message.from_user else None
+        if allowed_user_ids and user_id not in allowed_user_ids:
+            await message.answer("Доступ к боту ограничен.")
+            return False
+        return True
+
+    @router.message(CommandStart())
+    async def start(message: Message) -> None:
+        if not await require_access(message):
+            return
+        await message.answer(
+            "Username Hunter\n\n"
+            "/check name — проверить username\n"
+            "/hunt brandable 10 — найти свободные варианты\n"
+            "/top — лучшие найденные варианты\n\n"
+            "Категории: brandable, dictionary, numeric, mixed, pattern."
+        )
+
+    @router.message(Command("check"))
+    async def check_command(message: Message, command: CommandObject) -> None:
+        if not await require_access(message):
+            return
+        if not command.args:
+            await message.answer("Формат: /check username")
+            return
+        result = await checker.check(command.args.split()[0])
+        storage.save(result)
+        await message.answer(format_result(result))
+
+    @router.message(Command("hunt"))
+    async def hunt_command(message: Message, command: CommandObject) -> None:
+        if not await require_access(message):
+            return
+        parts = (command.args or "brandable 10").lower().split()
+        category = parts[0] if parts else "brandable"
+        if category not in CATEGORIES:
+            await message.answer("Категории: brandable, dictionary, numeric, mixed, pattern.")
+            return
+        try:
+            requested = int(parts[1]) if len(parts) > 1 else 10
+        except ValueError:
+            await message.answer("Количество должно быть числом. Пример: /hunt brandable 10")
+            return
+        target = max(1, min(max_hunt_count, requested))
+        await message.answer(f"Ищу до {target} свободных username категории {category}…")
+
+        found: list[CheckResult] = []
+        attempts = 0
+        max_attempts = target * 8
+        candidates = generator.generate(category)
+        while len(found) < target and attempts < max_attempts:
+            result = await checker.check(next(candidates))
+            storage.save(result)
+            attempts += 1
+            if result.availability is Availability.ERROR:
+                await message.answer(f"Проверка остановлена: {result.detail or 'ошибка Telegram API'}")
+                break
+            if result.availability is Availability.AVAILABLE:
+                found.append(result)
+
+        if not found:
+            await message.answer(f"Свободных вариантов не найдено за {attempts} проверок.")
+            return
+        found.sort(key=lambda item: item.score.total, reverse=True)
+        lines = [f"Найдено {len(found)} за {attempts} проверок:", ""]
+        lines.extend(format_result(item, compact=True) for item in found)
+        await message.answer("\n".join(lines))
+
+    @router.message(Command("top"))
+    async def top_command(message: Message) -> None:
+        if not await require_access(message):
+            return
+        rows = storage.top_available()
+        if not rows:
+            await message.answer("История свободных username пока пуста.")
+            return
+        lines = ["Лучшие свободные username:", ""]
+        lines.extend(
+            f"@{row['username']} · {row['score']}/100 · {row['category']}"
+            for row in rows
+        )
+        await message.answer("\n".join(lines))
+
+    dispatcher = Dispatcher()
+    dispatcher.include_router(router)
+    return dispatcher
+
+
+async def run_bot(bot: Bot, dispatcher: Dispatcher) -> None:
+    await dispatcher.start_polling(bot)

@@ -1,0 +1,11 @@
+.git/
+.env
+.venv/
+__pycache__/
+*.py[cod]
+*.session
+*.session-journal
+.pytest_cache/
+data/
+tests/
+README.md

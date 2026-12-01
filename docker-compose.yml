@@ -1,0 +1,21 @@
+services:
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: username-hunter:local
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /app/data/username_hunter.db
+      TELEGRAM_SESSION: /app/sessions/username_hunter
+    volumes:
+      - username_hunter_data:/app/data
+      - username_hunter_sessions:/app/sessions
+    stdin_open: true
+    tty: true
+
+volumes:
+  username_hunter_data:
+  username_hunter_sessions:
