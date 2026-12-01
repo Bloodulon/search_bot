@@ -36,5 +36,5 @@ echo
 echo "Installation complete."
 echo "Next steps:"
 echo "  1. nano .env"
-echo "  2. .venv/bin/python main.py   # first Telegram authorization"
+echo "  2. .venv/bin/python authorize.py --qr   # first Telegram authorization"
 echo "  3. ./install-service.sh"

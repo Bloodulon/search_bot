@@ -86,10 +86,10 @@ nano .env
 После заполнения `.env` выполните первую интерактивную авторизацию:
 
 ```bash
-.venv/bin/python authorize.py
+.venv/bin/python authorize.py --qr
 ```
 
-Введите свежий код Telegram. После сообщения `Telegram authorization completed` установите фоновую службу:
+В Telegram откройте `Настройки → Устройства → Подключить устройство` и отсканируйте QR-код из терминала. При включённой двухэтапной аутентификации введите пароль в терминале. После сообщения `Telegram authorization completed` установите фоновую службу:
 
 ```bash
 ./install-service.sh
