@@ -4,7 +4,7 @@ import asyncio
 
 from aiogram import Bot, Dispatcher, Router
 from aiogram.filters import Command, CommandObject, CommandStart
-from aiogram.types import BufferedInputFile, InputMediaPhoto, Message
+from aiogram.types import BufferedInputFile, Message
 
 from app.cards import render_result_card
 from app.checker import UsernameChecker
@@ -16,18 +16,18 @@ from app.storage import Storage
 
 CATEGORIES = {"premium", "brandable", "dictionary", "numeric", "mixed", "pattern"}
 STATUS_LABELS = {
-    Availability.AVAILABLE: "✅ свободен",
-    Availability.OCCUPIED: "❌ занят",
-    Availability.COLLECTIBLE: "💎 продаётся на Fragment",
-    Availability.INVALID: "⚠️ некорректный",
-    Availability.ERROR: "⚠️ ошибка проверки",
+    Availability.AVAILABLE: "свободен",
+    Availability.OCCUPIED: "занят",
+    Availability.COLLECTIBLE: "продаётся на Fragment",
+    Availability.INVALID: "некорректный",
+    Availability.ERROR: "ошибка проверки",
 }
 
 
 def format_result(result: CheckResult, compact: bool = False) -> str:
     header = f"@{result.username} — {STATUS_LABELS[result.availability]}"
     if compact:
-        return f"{header} · {result.score.total}/100 · {result.score.category}"
+        return f"{header} / {result.score.total}/100 / {result.score.category}"
     score = result.score
     detail = f"\n{result.detail}" if result.detail else ""
     return (
@@ -45,8 +45,8 @@ def format_result(result: CheckResult, compact: bool = False) -> str:
 
 def result_caption(result: CheckResult) -> str:
     return (
-        f"@{result.username}  ·  {result.score.total}/100\n"
-        f"{STATUS_LABELS[result.availability]}  ·  {result.score.category}"
+        f"@{result.username} / {result.score.total}/100\n"
+        f"{STATUS_LABELS[result.availability]} / {result.score.category}"
     )
 
 
@@ -148,18 +148,13 @@ def build_dispatcher(
                 await message.answer(f"Свободных вариантов не найдено за {attempts} проверок.")
             return
         found.sort(key=lambda item: item.score.total, reverse=True)
-        rendered_cards = await asyncio.gather(
-            *(asyncio.to_thread(render_result_card, item) for item in found)
-        )
-        media = [
-            InputMediaPhoto(
-                media=BufferedInputFile(card_bytes, filename=f"{item.username}.png"),
-                caption=(f"Топ-{len(found)} · {attempts} проверок\n\n{result_caption(item)}" if index == 0 else result_caption(item)),
+        rendered_cards = await asyncio.gather(*(asyncio.to_thread(render_result_card, item) for item in found))
+        await message.answer(f"Найдено: {len(found)}. Проверено: {attempts}.")
+        for item, card_bytes in zip(found, rendered_cards):
+            await message.answer_photo(
+                BufferedInputFile(card_bytes, filename=f"{item.username}.png"),
+                caption=f"@{item.username}\nhttps://t.me/{item.username}\n{item.score.total}/100 / {item.score.category}",
             )
-            for index, (item, card_bytes) in enumerate(zip(found, rendered_cards))
-        ]
-        for start in range(0, len(media), 10):
-            await message.answer_media_group(media[start : start + 10])
 
     @router.message(Command("top"))
     async def top_command(message: Message) -> None:
@@ -169,9 +164,9 @@ def build_dispatcher(
         if not rows:
             await message.answer("История свободных username пока пуста.")
             return
-        lines = ["🏆 Лучшие свободные username", ""]
+        lines = ["Лучшие свободные username", ""]
         lines.extend(
-            f"@{row['username']} · {row['score']}/100 · {row['category']}"
+            f"@{row['username']} / {row['score']}/100 / {row['category']}"
             for row in rows
         )
         await message.answer("\n".join(lines))
@@ -186,7 +181,7 @@ def build_dispatcher(
             await message.answer("Статистика пока пуста. Запусти /hunt premium 10.")
             return
         lines = [
-            "📊 Username Hunter · статистика",
+            "Username Hunter / статистика",
             "",
             f"Всего проверок: {totals['checks']}",
             f"Свободных найдено: {totals['available']}",
@@ -196,7 +191,7 @@ def build_dispatcher(
             "Категории:",
         ]
         lines.extend(
-            f"• {row['category']}: {row['count']} · средний {row['average']}"
+            f"- {row['category']}: {row['count']} / средний {row['average']}"
             for row in summary["categories"]
         )
         labels = {
@@ -211,7 +206,7 @@ def build_dispatcher(
         for metric, label in labels.items():
             row = summary["leaders"][metric]
             if row and row["username"]:
-                lines.append(f"• {label}: @{row['username']} · {row['value']}")
+                lines.append(f"- {label}: @{row['username']} / {row['value']}")
         await message.answer("\n".join(lines))
 
     @router.message(Command("history"))
@@ -230,9 +225,9 @@ def build_dispatcher(
             await message.answer("На этой странице находок нет.")
             return
         pages = max(1, (total + page_size - 1) // page_size)
-        lines = [f"🗂 Все находки · страница {page}/{pages}", ""]
+        lines = [f"Все находки / страница {page}/{pages}", ""]
         lines.extend(
-            f"@{row['username']} · {row['score']}/100 · {row['category']} · {row['source']}"
+            f"@{row['username']} / {row['score']}/100 / {row['category']} / {row['source']}"
             for row in rows
         )
         if page < pages:
@@ -243,7 +238,7 @@ def build_dispatcher(
     async def passive_command(message: Message) -> None:
         if not await require_access(message):
             return
-        state = "включён ✅" if passive_hunt_enabled else "выключен ⏸"
+        state = "включён" if passive_hunt_enabled else "выключен"
         await message.answer(
             "Passive Hunt\n\n"
             f"Статус: {state}\n"

@@ -67,9 +67,9 @@ class PassiveHunter:
                 continue
 
             caption = (
-                "✨ Passive Hunt\n\n"
-                f"@{result.username} · {result.score.total}/100\n"
-                f"Свободен · {result.score.category}"
+                "Passive Hunt\n\n"
+                f"@{result.username} / {result.score.total}/100\n"
+                f"Свободен / {result.score.category}"
             )
             for chat_id in self.recipients:
                 try:
