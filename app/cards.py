@@ -10,16 +10,16 @@ from app.models import Availability, CheckResult
 
 WIDTH = 1080
 HEIGHT = 1080
-BACKGROUND = "#090B12"
-PANEL = "#111522"
-PANEL_LIGHT = "#171C2B"
-TEXT = "#F7F8FC"
-MUTED = "#8B93A7"
-ACCENT = "#7C5CFC"
-ACCENT_LIGHT = "#A78BFA"
-GREEN = "#35D49A"
-RED = "#FF6376"
-GOLD = "#F2BD4B"
+BACKGROUND = "#F5F7FA"
+PANEL = "#FFFFFF"
+PANEL_LIGHT = "#F7F8FA"
+TEXT = "#121620"
+MUTED = "#727986"
+ACCENT = "#635BFF"
+ACCENT_LIGHT = "#8B83FF"
+GREEN = "#168A63"
+RED = "#C83B4D"
+GOLD = "#A06A12"
 
 STATUS_COLORS = {
     Availability.AVAILABLE: GREEN,
@@ -54,23 +54,25 @@ def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.I
         return ImageFont.load_default()
 
 
-def _rounded_gradient(image: Image.Image) -> None:
-    pixels = image.load()
-    for y in range(HEIGHT):
-        for x in range(WIDTH):
-            glow = max(0.0, 1.0 - (((x - 900) / 600) ** 2 + ((y - 120) / 650) ** 2))
-            violet = int(18 * glow)
-            pixels[x, y] = (9 + violet, 11 + violet // 2, 18 + violet * 2)
+def _draw_accent_bar(draw: ImageDraw.ImageDraw, xy: tuple[int, int, int, int]) -> None:
+    x1, y1, x2, y2 = xy
+    width = x2 - x1
+    start = (99, 91, 255)
+    end = (91, 179, 255)
+    for offset in range(width):
+        ratio = offset / max(1, width - 1)
+        color = tuple(round(a + (b - a) * ratio) for a, b in zip(start, end))
+        draw.line((x1 + offset, y1, x1 + offset, y2), fill=color)
 
 
 def _pill(draw: ImageDraw.ImageDraw, xy: tuple[int, int, int, int], text: str, color: str) -> None:
-    draw.rounded_rectangle(xy, radius=22, fill=color)
+    draw.rounded_rectangle(xy, radius=22, fill="#FFFFFF", outline=color, width=2)
     font = _font(22, bold=True)
     bounds = draw.textbbox((0, 0), text, font=font)
     width = bounds[2] - bounds[0]
     height = bounds[3] - bounds[1]
     x1, y1, x2, y2 = xy
-    draw.text(((x1 + x2 - width) / 2, (y1 + y2 - height) / 2 - 2), text, font=font, fill="#090B12")
+    draw.text(((x1 + x2 - width) / 2, (y1 + y2 - height) / 2 - 2), text, font=font, fill=color)
 
 
 def _metric(draw: ImageDraw.ImageDraw, x: int, y: int, label: str, value: int) -> None:
@@ -82,39 +84,38 @@ def _metric(draw: ImageDraw.ImageDraw, x: int, y: int, label: str, value: int) -
     value_width = draw.textbbox((0, 0), value_text, font=value_font)[2]
     draw.text((x + width - value_width, y), value_text, font=value_font, fill=TEXT)
     bar_y = y + 43
-    draw.rounded_rectangle((x, bar_y, x + width, bar_y + 12), radius=6, fill="#252B3D")
+    draw.rounded_rectangle((x, bar_y, x + width, bar_y + 10), radius=5, fill="#E7EAF0")
     fill_width = max(12, round(width * value / 100))
-    draw.rounded_rectangle((x, bar_y, x + fill_width, bar_y + 12), radius=6, fill=ACCENT_LIGHT)
+    draw.rounded_rectangle((x, bar_y, x + fill_width, bar_y + 10), radius=5, fill=ACCENT)
 
 
 def render_result_card(result: CheckResult) -> bytes:
     image = Image.new("RGB", (WIDTH, HEIGHT), BACKGROUND)
-    _rounded_gradient(image)
     draw = ImageDraw.Draw(image)
 
-    draw.rounded_rectangle((48, 48, WIDTH - 48, HEIGHT - 48), radius=42, fill=PANEL, outline="#252B3D", width=2)
-    draw.rounded_rectangle((72, 72, 82, HEIGHT - 72), radius=5, fill=ACCENT)
+    draw.rounded_rectangle((48, 48, WIDTH - 48, HEIGHT - 48), radius=38, fill=PANEL, outline="#DFE3EA", width=2)
+    _draw_accent_bar(draw, (76, 76, WIDTH - 76, 88))
 
     logo_font = _font(22, bold=True)
-    draw.text((116, 92), "USERNAME HUNTER", font=logo_font, fill=ACCENT_LIGHT)
-    _pill(draw, (790, 78, 1000, 132), STATUS_TEXT[result.availability], STATUS_COLORS[result.availability])
+    draw.text((112, 116), "USERNAME HUNTER", font=logo_font, fill=ACCENT)
+    _pill(draw, (790, 104, 1000, 158), STATUS_TEXT[result.availability], STATUS_COLORS[result.availability])
 
     username_font = _font(72, bold=True)
     username = f"@{result.username}"
     if len(username) > 20:
         username_font = _font(52, bold=True)
-    draw.text((112, 180), username, font=username_font, fill=TEXT)
+    draw.text((112, 202), username, font=username_font, fill=TEXT)
 
     category_font = _font(25)
-    draw.text((116, 274), f"{result.score.category.upper()} / TELEGRAM USERNAME", font=category_font, fill=MUTED)
+    draw.text((116, 296), f"{result.score.category.upper()} / TELEGRAM USERNAME", font=category_font, fill=MUTED)
 
-    draw.rounded_rectangle((112, 350, 370, 640), radius=30, fill=PANEL_LIGHT)
+    draw.rounded_rectangle((112, 370, 370, 650), radius=28, fill=PANEL_LIGHT, outline="#E7EAF0", width=2)
     score_font = _font(112, bold=True)
     score_text = str(result.score.total)
     score_width = draw.textbbox((0, 0), score_text, font=score_font)[2]
-    draw.text((241 - score_width / 2, 372), score_text, font=score_font, fill=TEXT)
-    draw.text((198, 505), "/ 100", font=_font(28, bold=True), fill=MUTED)
-    draw.text((153, 565), "TOTAL SCORE", font=_font(22, bold=True), fill=ACCENT_LIGHT)
+    draw.text((241 - score_width / 2, 392), score_text, font=score_font, fill=TEXT)
+    draw.text((198, 525), "/ 100", font=_font(28, bold=True), fill=MUTED)
+    draw.text((153, 585), "TOTAL SCORE", font=_font(22, bold=True), fill=ACCENT)
 
     metrics = (
         ("Rarity", result.score.rarity),
@@ -124,15 +125,15 @@ def render_result_card(result: CheckResult) -> bytes:
         ("Dictionary", result.score.dictionary_value),
         ("Visual", result.score.visual),
     )
-    positions = ((430, 385), (430, 515), (112, 700), (550, 700), (112, 820), (550, 820))
+    positions = ((430, 405), (430, 535), (112, 710), (550, 710), (112, 825), (550, 825))
     for (label, value), (x, y) in zip(metrics, positions):
         _metric(draw, x, y, label, value)
 
-    draw.rounded_rectangle((112, 900, 1000, 986), radius=22, fill=PANEL_LIGHT)
-    draw.text((142, 919), f"@{result.username}", font=_font(27, bold=True), fill=TEXT)
+    draw.rounded_rectangle((112, 925, 1000, 995), radius=20, fill="#FFFFFF", outline="#DFE3EA", width=2)
+    draw.text((142, 942), f"@{result.username}", font=_font(27, bold=True), fill=TEXT)
     link = f"t.me/{result.username}"
     link_width = draw.textbbox((0, 0), link, font=_font(24))[2]
-    draw.text((970 - link_width, 922), link, font=_font(24), fill=ACCENT_LIGHT)
+    draw.text((970 - link_width, 945), link, font=_font(24), fill=ACCENT)
 
     output = BytesIO()
     image.save(output, format="PNG", optimize=True)
