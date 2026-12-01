@@ -7,10 +7,11 @@ from aiogram.types import Message
 from app.checker import UsernameChecker
 from app.generator import UsernameGenerator
 from app.models import Availability, CheckResult
+from app.scoring import score_username
 from app.storage import Storage
 
 
-CATEGORIES = {"brandable", "dictionary", "numeric", "mixed", "pattern"}
+CATEGORIES = {"premium", "brandable", "dictionary", "numeric", "mixed", "pattern"}
 STATUS_LABELS = {
     Availability.AVAILABLE: "✅ свободен",
     Availability.OCCUPIED: "❌ занят",
@@ -62,9 +63,9 @@ def build_dispatcher(
         await message.answer(
             "Username Hunter\n\n"
             "/check name — проверить username\n"
-            "/hunt brandable 10 — найти свободные варианты\n"
+            "/hunt premium 10 — найти перспективные свободные варианты\n"
             "/top — лучшие найденные варианты\n\n"
-            "Категории: brandable, dictionary, numeric, mixed, pattern."
+            "Категории: premium, brandable, dictionary, numeric, mixed, pattern."
         )
 
     @router.message(Command("check"))
@@ -82,10 +83,10 @@ def build_dispatcher(
     async def hunt_command(message: Message, command: CommandObject) -> None:
         if not await require_access(message):
             return
-        parts = (command.args or "brandable 10").lower().split()
-        category = parts[0] if parts else "brandable"
+        parts = (command.args or "premium 10").lower().split()
+        category = parts[0] if parts else "premium"
         if category not in CATEGORIES:
-            await message.answer("Категории: brandable, dictionary, numeric, mixed, pattern.")
+            await message.answer("Категории: premium, brandable, dictionary, numeric, mixed, pattern.")
             return
         try:
             requested = int(parts[1]) if len(parts) > 1 else 10
@@ -98,19 +99,30 @@ def build_dispatcher(
         found: list[CheckResult] = []
         attempts = 0
         max_attempts = target * 8
-        candidates = generator.generate(category)
-        while len(found) < target and attempts < max_attempts:
-            result = await checker.check(next(candidates))
+        generated = generator.generate(category)
+        candidate_pool = {next(generated) for _ in range(max(300, max_attempts * 6))}
+        ranked_candidates = sorted(
+            candidate_pool,
+            key=lambda value: score_username(value).total,
+            reverse=True,
+        )[:max_attempts]
+        stopped_by_error = False
+        for candidate in ranked_candidates:
+            if len(found) >= target:
+                break
+            result = await checker.check(candidate)
             storage.save(result)
             attempts += 1
             if result.availability is Availability.ERROR:
                 await message.answer(f"Проверка остановлена: {result.detail or 'ошибка Telegram API'}")
+                stopped_by_error = True
                 break
             if result.availability is Availability.AVAILABLE:
                 found.append(result)
 
         if not found:
-            await message.answer(f"Свободных вариантов не найдено за {attempts} проверок.")
+            if not stopped_by_error:
+                await message.answer(f"Свободных вариантов не найдено за {attempts} проверок.")
             return
         found.sort(key=lambda item: item.score.total, reverse=True)
         lines = [f"Найдено {len(found)} за {attempts} проверок:", ""]

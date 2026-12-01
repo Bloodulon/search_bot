@@ -8,6 +8,9 @@ from collections.abc import Iterator
 PREFIXES = ("neo", "zen", "nova", "luma", "velo", "aero", "meta", "hyper", "prime", "orbit")
 ROOTS = ("pay", "bit", "coin", "cloud", "data", "trade", "market", "vault", "link", "flow", "pixel", "wave")
 SUFFIXES = ("ai", "x", "io", "lab", "hub", "app", "pro", "box")
+ONSETS = ("b", "br", "c", "d", "dr", "f", "fl", "g", "gr", "k", "l", "m", "n", "p", "pr", "r", "s", "st", "t", "tr", "v", "z")
+NUCLEI = ("a", "e", "i", "o", "u", "ae", "ai", "io", "oa")
+CODAS = ("", "l", "m", "n", "r", "s", "x")
 
 
 class UsernameGenerator:
@@ -24,6 +27,8 @@ class UsernameGenerator:
 
     def _candidate(self, category: str) -> str:
         match category:
+            case "premium":
+                return self._premium()
             case "numeric":
                 return self._numeric()
             case "pattern":
@@ -43,6 +48,18 @@ class UsernameGenerator:
             lambda: self.random.choice(PREFIXES) + self.random.choice(ROOTS) + str(self.random.randint(1, 999)),
         )
         return self.random.choice(patterns)()
+
+    def _premium(self) -> str:
+        syllables = self.random.choice((2, 2, 2, 3))
+        value = "".join(
+            self.random.choice(ONSETS)
+            + self.random.choice(NUCLEI)
+            + self.random.choice(CODAS)
+            for _ in range(syllables)
+        )
+        if len(value) > 9:
+            value = value[:9].rstrip("_")
+        return value
 
     def _dictionary(self) -> str:
         root = self.random.choice(ROOTS)

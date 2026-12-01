@@ -16,7 +16,7 @@ def test_numeric_generator_produces_digits() -> None:
 
 
 def test_finite_strategies_do_not_exhaust_early() -> None:
-    for category in ("brandable", "dictionary", "numeric", "mixed"):
+    for category in ("premium", "brandable", "dictionary", "numeric", "mixed"):
         generator = UsernameGenerator(seed=7).generate(category)
         values = [next(generator) for _ in range(200)]
         assert len(values) == len(set(values))

@@ -5,7 +5,14 @@ import re
 import time
 
 from telethon import TelegramClient, functions
-from telethon.errors import FloodWaitError, RPCError
+from telethon.errors import (
+    FloodWaitError,
+    RPCError,
+    UsernameInvalidError,
+    UsernameNotOccupiedError,
+    UsernameOccupiedError,
+    UsernamePurchaseAvailableError,
+)
 
 from app.models import Availability, CheckResult
 from app.scoring import score_username
@@ -38,11 +45,26 @@ class UsernameChecker:
             except FloodWaitError as exc:
                 status = Availability.ERROR
                 detail = f"Telegram rate limit: retry after {exc.seconds} seconds."
+            except UsernameNotOccupiedError:
+                status = Availability.AVAILABLE
+                detail = ""
+            except UsernamePurchaseAvailableError:
+                status = Availability.COLLECTIBLE
+                detail = "Available for purchase on Fragment, not free registration."
+            except UsernameOccupiedError:
+                status = Availability.OCCUPIED
+                detail = ""
+            except UsernameInvalidError:
+                status = Availability.INVALID
+                detail = "Telegram rejected this username format."
             except RPCError as exc:
-                error = getattr(exc, "message", str(exc)).upper()
+                error = f"{getattr(exc, 'message', '')} {exc}".upper()
                 if "USERNAME_PURCHASE_AVAILABLE" in error:
                     status = Availability.COLLECTIBLE
                     detail = "Available for purchase on Fragment, not free registration."
+                elif "USERNAME_NOT_OCCUPIED" in error or "NOBODY IS USING THIS USERNAME" in error:
+                    status = Availability.AVAILABLE
+                    detail = ""
                 elif "USERNAME_OCCUPIED" in error:
                     status = Availability.OCCUPIED
                     detail = ""

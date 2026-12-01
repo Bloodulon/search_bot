@@ -2,6 +2,7 @@ import asyncio
 
 from app.checker import UsernameChecker
 from app.models import Availability
+from telethon.errors import UsernameNotOccupiedError
 
 
 class FakeClient:
@@ -21,3 +22,15 @@ def test_invalid_characters_are_rejected_locally() -> None:
     result = asyncio.run(checker.check("bad-name"))
 
     assert result.availability is Availability.INVALID
+
+
+class AvailableByErrorClient:
+    async def __call__(self, request: object) -> bool:
+        raise UsernameNotOccupiedError(request)
+
+
+def test_username_not_occupied_error_means_available() -> None:
+    checker = UsernameChecker(AvailableByErrorClient(), delay_seconds=0)
+    result = asyncio.run(checker.check("velora"))
+
+    assert result.availability is Availability.AVAILABLE
