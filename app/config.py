@@ -18,6 +18,11 @@ class Settings:
     check_delay_seconds: float
     max_hunt_count: int
     allowed_user_ids: frozenset[int]
+    passive_hunt_enabled: bool
+    passive_hunt_interval_seconds: int
+    passive_hunt_batch_size: int
+    passive_hunt_daily_limit: int
+    passive_hunt_min_score: int
 
 
 def load_settings() -> Settings:
@@ -47,4 +52,9 @@ def load_settings() -> Settings:
         check_delay_seconds=max(0.5, float(os.getenv("CHECK_DELAY_SECONDS", "1.5"))),
         max_hunt_count=max(1, min(100, int(os.getenv("MAX_HUNT_COUNT", "20")))),
         allowed_user_ids=allowed_user_ids,
+        passive_hunt_enabled=os.getenv("PASSIVE_HUNT_ENABLED", "false").lower() in {"1", "true", "yes", "on"},
+        passive_hunt_interval_seconds=max(300, int(os.getenv("PASSIVE_HUNT_INTERVAL_SECONDS", "1800"))),
+        passive_hunt_batch_size=max(1, min(5, int(os.getenv("PASSIVE_HUNT_BATCH_SIZE", "2")))),
+        passive_hunt_daily_limit=max(1, min(200, int(os.getenv("PASSIVE_HUNT_DAILY_LIMIT", "40")))),
+        passive_hunt_min_score=max(0, min(100, int(os.getenv("PASSIVE_HUNT_MIN_SCORE", "55")))),
     )

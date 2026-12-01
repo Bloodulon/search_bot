@@ -123,11 +123,18 @@ DATABASE_PATH=data/username_hunter.db
 CHECK_DELAY_SECONDS=1.5
 MAX_HUNT_COUNT=20
 ALLOWED_USER_IDS=123456789
+PASSIVE_HUNT_ENABLED=false
+PASSIVE_HUNT_INTERVAL_SECONDS=1800
+PASSIVE_HUNT_BATCH_SIZE=2
+PASSIVE_HUNT_DAILY_LIMIT=40
+PASSIVE_HUNT_MIN_SCORE=55
 ```
 
 `CHECK_DELAY_SECONDS` принудительно не может быть меньше 0.5 секунды. Для реальной эксплуатации рекомендуется начинать с 2–3 секунд и небольших пакетов.
 
 `ALLOWED_USER_IDS` — Telegram ID пользователей, которым разрешено запускать проверки, через запятую. Пустое значение открывает доступ всем, поэтому для рабочего бота укажите свой ID.
+
+`PASSIVE_HUNT_ENABLED=true` включает осторожный фоновый поиск: по умолчанию 2 проверки каждые 30 минут и максимум 40 в сутки. Повторно уже просмотренные имена не проверяются, при ошибке Telegram текущий цикл останавливается. Telegram не публикует гарантированно безопасный лимит автоматических проверок, поэтому риск `FLOOD_WAIT` или ограничения аккаунта остаётся даже при низкой частоте.
 
 ## Тесты
 

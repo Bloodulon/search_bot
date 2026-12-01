@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+
 from aiogram import Bot, Dispatcher, Router
 from aiogram.filters import Command, CommandObject, CommandStart
-from aiogram.types import Message
+from aiogram.types import BufferedInputFile, InputMediaPhoto, Message
 
+from app.cards import render_result_card
 from app.checker import UsernameChecker
 from app.generator import UsernameGenerator
 from app.models import Availability, CheckResult
@@ -40,12 +43,24 @@ def format_result(result: CheckResult, compact: bool = False) -> str:
     )
 
 
+def result_caption(result: CheckResult) -> str:
+    return (
+        f"@{result.username}  ·  {result.score.total}/100\n"
+        f"{STATUS_LABELS[result.availability]}  ·  {result.score.category}"
+    )
+
+
 def build_dispatcher(
     checker: UsernameChecker,
     generator: UsernameGenerator,
     storage: Storage,
     max_hunt_count: int,
     allowed_user_ids: frozenset[int],
+    passive_hunt_enabled: bool,
+    passive_hunt_interval_seconds: int,
+    passive_hunt_batch_size: int,
+    passive_hunt_daily_limit: int,
+    passive_hunt_min_score: int,
 ) -> Dispatcher:
     router = Router()
 
@@ -65,6 +80,9 @@ def build_dispatcher(
             "/check name — проверить username\n"
             "/hunt premium 10 — найти перспективные свободные варианты\n"
             "/top — лучшие найденные варианты\n\n"
+            "/stats — общая аналитика\n"
+            "/history — все находки\n"
+            "/passive — статус фонового поиска\n\n"
             "Категории: premium, brandable, dictionary, numeric, mixed, pattern."
         )
 
@@ -77,7 +95,12 @@ def build_dispatcher(
             return
         result = await checker.check(command.args.split()[0])
         storage.save(result)
-        await message.answer(format_result(result))
+        card_bytes = await asyncio.to_thread(render_result_card, result)
+        card = BufferedInputFile(card_bytes, filename=f"{result.username}.png")
+        caption = result_caption(result)
+        if result.detail:
+            caption += f"\n\n{result.detail}"
+        await message.answer_photo(card, caption=caption)
 
     @router.message(Command("hunt"))
     async def hunt_command(message: Message, command: CommandObject) -> None:
@@ -125,9 +148,18 @@ def build_dispatcher(
                 await message.answer(f"Свободных вариантов не найдено за {attempts} проверок.")
             return
         found.sort(key=lambda item: item.score.total, reverse=True)
-        lines = [f"Найдено {len(found)} за {attempts} проверок:", ""]
-        lines.extend(format_result(item, compact=True) for item in found)
-        await message.answer("\n".join(lines))
+        rendered_cards = await asyncio.gather(
+            *(asyncio.to_thread(render_result_card, item) for item in found)
+        )
+        media = [
+            InputMediaPhoto(
+                media=BufferedInputFile(card_bytes, filename=f"{item.username}.png"),
+                caption=(f"Топ-{len(found)} · {attempts} проверок\n\n{result_caption(item)}" if index == 0 else result_caption(item)),
+            )
+            for index, (item, card_bytes) in enumerate(zip(found, rendered_cards))
+        ]
+        for start in range(0, len(media), 10):
+            await message.answer_media_group(media[start : start + 10])
 
     @router.message(Command("top"))
     async def top_command(message: Message) -> None:
@@ -137,12 +169,89 @@ def build_dispatcher(
         if not rows:
             await message.answer("История свободных username пока пуста.")
             return
-        lines = ["Лучшие свободные username:", ""]
+        lines = ["🏆 Лучшие свободные username", ""]
         lines.extend(
             f"@{row['username']} · {row['score']}/100 · {row['category']}"
             for row in rows
         )
         await message.answer("\n".join(lines))
+
+    @router.message(Command("stats"))
+    async def stats_command(message: Message) -> None:
+        if not await require_access(message):
+            return
+        summary = storage.summary()
+        totals = summary["totals"]
+        if not totals["checks"]:
+            await message.answer("Статистика пока пуста. Запусти /hunt premium 10.")
+            return
+        lines = [
+            "📊 Username Hunter · статистика",
+            "",
+            f"Всего проверок: {totals['checks']}",
+            f"Свободных найдено: {totals['available']}",
+            f"Fragment: {totals['collectible']}",
+            f"Средний балл свободных: {totals['average_score'] or 0}",
+            "",
+            "Категории:",
+        ]
+        lines.extend(
+            f"• {row['category']}: {row['count']} · средний {row['average']}"
+            for row in summary["categories"]
+        )
+        labels = {
+            "score": "Общий рейтинг",
+            "rarity": "Редкость",
+            "brevity": "Краткость",
+            "memorability": "Запоминаемость",
+            "commercial": "Коммерческий потенциал",
+            "visual": "Визуальность",
+        }
+        lines.extend(("", "Лидеры:"))
+        for metric, label in labels.items():
+            row = summary["leaders"][metric]
+            if row and row["username"]:
+                lines.append(f"• {label}: @{row['username']} · {row['value']}")
+        await message.answer("\n".join(lines))
+
+    @router.message(Command("history"))
+    async def history_command(message: Message, command: CommandObject) -> None:
+        if not await require_access(message):
+            return
+        try:
+            page = max(1, int(command.args or "1"))
+        except ValueError:
+            await message.answer("Формат: /history 2")
+            return
+        page_size = 20
+        total = storage.available_count()
+        rows = storage.available_history(page_size, (page - 1) * page_size)
+        if not rows:
+            await message.answer("На этой странице находок нет.")
+            return
+        pages = max(1, (total + page_size - 1) // page_size)
+        lines = [f"🗂 Все находки · страница {page}/{pages}", ""]
+        lines.extend(
+            f"@{row['username']} · {row['score']}/100 · {row['category']} · {row['source']}"
+            for row in rows
+        )
+        if page < pages:
+            lines.extend(("", f"Следующая: /history {page + 1}"))
+        await message.answer("\n".join(lines))
+
+    @router.message(Command("passive"))
+    async def passive_command(message: Message) -> None:
+        if not await require_access(message):
+            return
+        state = "включён ✅" if passive_hunt_enabled else "выключен ⏸"
+        await message.answer(
+            "Passive Hunt\n\n"
+            f"Статус: {state}\n"
+            f"Пакет: {passive_hunt_batch_size}\n"
+            f"Интервал: {passive_hunt_interval_seconds // 60} мин.\n"
+            f"Лимит: {passive_hunt_daily_limit}/сутки\n"
+            f"Минимальный балл: {passive_hunt_min_score}"
+        )
 
     dispatcher = Dispatcher()
     dispatcher.include_router(router)
