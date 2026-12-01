@@ -5,6 +5,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from app.market import estimate_market_value, score_out_of_ten
 from app.models import Availability, CheckResult
 
 
@@ -80,7 +81,7 @@ def _metric(draw: ImageDraw.ImageDraw, x: int, y: int, label: str, value: int) -
     label_font = _font(24)
     value_font = _font(24, bold=True)
     draw.text((x, y), label.upper(), font=label_font, fill=MUTED)
-    value_text = str(value)
+    value_text = f"{score_out_of_ten(value):.1f}"
     value_width = draw.textbbox((0, 0), value_text, font=value_font)[2]
     draw.text((x + width - value_width, y), value_text, font=value_font, fill=TEXT)
     bar_y = y + 43
@@ -111,10 +112,10 @@ def render_result_card(result: CheckResult) -> bytes:
 
     draw.rounded_rectangle((112, 370, 370, 650), radius=28, fill=PANEL_LIGHT, outline="#E7EAF0", width=2)
     score_font = _font(112, bold=True)
-    score_text = str(result.score.total)
+    score_text = f"{score_out_of_ten(result.score.total):.1f}"
     score_width = draw.textbbox((0, 0), score_text, font=score_font)[2]
     draw.text((241 - score_width / 2, 392), score_text, font=score_font, fill=TEXT)
-    draw.text((198, 525), "/ 100", font=_font(28, bold=True), fill=MUTED)
+    draw.text((202, 525), "/ 10", font=_font(28, bold=True), fill=MUTED)
     draw.text((153, 585), "TOTAL SCORE", font=_font(22, bold=True), fill=ACCENT)
 
     metrics = (
@@ -129,11 +130,13 @@ def render_result_card(result: CheckResult) -> bytes:
     for (label, value), (x, y) in zip(metrics, positions):
         _metric(draw, x, y, label, value)
 
+    estimate = estimate_market_value(result.username, result.score)
     draw.rounded_rectangle((112, 925, 1000, 995), radius=20, fill="#FFFFFF", outline="#DFE3EA", width=2)
-    draw.text((142, 942), f"@{result.username}", font=_font(27, bold=True), fill=TEXT)
-    link = f"t.me/{result.username}"
-    link_width = draw.textbbox((0, 0), link, font=_font(24))[2]
-    draw.text((970 - link_width, 945), link, font=_font(24), fill=ACCENT)
+    draw.text((142, 938), f"@{result.username}", font=_font(25, bold=True), fill=TEXT)
+    draw.text((142, 968), "ESTIMATED MARKET RANGE", font=_font(14, bold=True), fill=MUTED)
+    price = estimate.display
+    price_width = draw.textbbox((0, 0), price, font=_font(26, bold=True))[2]
+    draw.text((970 - price_width, 945), price, font=_font(26, bold=True), fill=ACCENT)
 
     output = BytesIO()
     image.save(output, format="PNG", optimize=True)

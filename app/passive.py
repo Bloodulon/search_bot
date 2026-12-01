@@ -9,6 +9,7 @@ from aiogram.types import BufferedInputFile
 from app.cards import render_result_card
 from app.checker import UsernameChecker
 from app.generator import UsernameGenerator
+from app.market import estimate_market_value, score_out_of_ten
 from app.models import Availability
 from app.scoring import score_username
 from app.storage import Storage
@@ -68,8 +69,9 @@ class PassiveHunter:
 
             caption = (
                 "Passive Hunt\n\n"
-                f"@{result.username} / {result.score.total}/100\n"
-                f"Свободен / {result.score.category}"
+                f"@{result.username} / {score_out_of_ten(result.score.total):.1f}/10\n"
+                f"Свободен / {result.score.category}\n"
+                f"Ориентир: {estimate_market_value(result.username, result.score).display}"
             )
             for chat_id in self.recipients:
                 try:

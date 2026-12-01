@@ -9,6 +9,7 @@ from aiogram.types import BufferedInputFile, Message
 from app.cards import render_result_card
 from app.checker import UsernameChecker
 from app.generator import UsernameGenerator
+from app.market import estimate_market_value, score_out_of_ten
 from app.models import Availability, CheckResult
 from app.scoring import score_username
 from app.storage import Storage
@@ -27,26 +28,28 @@ STATUS_LABELS = {
 def format_result(result: CheckResult, compact: bool = False) -> str:
     header = f"@{result.username} — {STATUS_LABELS[result.availability]}"
     if compact:
-        return f"{header} / {result.score.total}/100 / {result.score.category}"
+        return f"{header} / {score_out_of_ten(result.score.total):.1f}/10 / {result.score.category}"
     score = result.score
     detail = f"\n{result.detail}" if result.detail else ""
     return (
         f"{header}\n\n"
-        f"Оценка привлекательности: {score.total}/100\n"
+        f"Оценка привлекательности: {score_out_of_ten(score.total):.1f}/10\n"
         f"Категория: {score.category}\n"
-        f"Редкость: {score.rarity}\n"
-        f"Краткость: {score.brevity}\n"
-        f"Запоминаемость: {score.memorability}\n"
-        f"Коммерческий потенциал: {score.commercial}\n"
-        f"Словарная ценность: {score.dictionary_value}\n"
-        f"Визуальная привлекательность: {score.visual}{detail}"
+        f"Редкость: {score_out_of_ten(score.rarity):.1f}/10\n"
+        f"Краткость: {score_out_of_ten(score.brevity):.1f}/10\n"
+        f"Запоминаемость: {score_out_of_ten(score.memorability):.1f}/10\n"
+        f"Коммерческий потенциал: {score_out_of_ten(score.commercial):.1f}/10\n"
+        f"Словарная ценность: {score_out_of_ten(score.dictionary_value):.1f}/10\n"
+        f"Визуальная привлекательность: {score_out_of_ten(score.visual):.1f}/10{detail}"
     )
 
 
 def result_caption(result: CheckResult) -> str:
+    estimate = estimate_market_value(result.username, result.score)
     return (
-        f"@{result.username} / {result.score.total}/100\n"
-        f"{STATUS_LABELS[result.availability]} / {result.score.category}"
+        f"@{result.username} / {score_out_of_ten(result.score.total):.1f}/10\n"
+        f"{STATUS_LABELS[result.availability]} / {result.score.category}\n"
+        f"Ориентир: {estimate.display} / уверенность: {estimate.confidence}"
     )
 
 
@@ -153,7 +156,12 @@ def build_dispatcher(
         for item, card_bytes in zip(found, rendered_cards):
             await message.answer_photo(
                 BufferedInputFile(card_bytes, filename=f"{item.username}.png"),
-                caption=f"@{item.username}\nhttps://t.me/{item.username}\n{item.score.total}/100 / {item.score.category}",
+                caption=(
+                    f"@{item.username}\nhttps://t.me/{item.username}\n"
+                    f"{score_out_of_ten(item.score.total):.1f}/10 / {item.score.category}\n"
+                    f"Ориентир: {estimate_market_value(item.username, item.score).display}\n"
+                    "Эвристика, не гарантированная цена продажи."
+                ),
             )
 
     @router.message(Command("top"))
@@ -166,7 +174,7 @@ def build_dispatcher(
             return
         lines = ["Лучшие свободные username", ""]
         lines.extend(
-            f"@{row['username']} / {row['score']}/100 / {row['category']}"
+            f"@{row['username']} / {score_out_of_ten(row['score']):.1f}/10 / {row['category']}"
             for row in rows
         )
         await message.answer("\n".join(lines))
@@ -186,12 +194,12 @@ def build_dispatcher(
             f"Всего проверок: {totals['checks']}",
             f"Свободных найдено: {totals['available']}",
             f"Fragment: {totals['collectible']}",
-            f"Средний балл свободных: {totals['average_score'] or 0}",
+            f"Средний балл свободных: {score_out_of_ten(totals['average_score'] or 0):.1f}/10",
             "",
             "Категории:",
         ]
         lines.extend(
-            f"- {row['category']}: {row['count']} / средний {row['average']}"
+            f"- {row['category']}: {row['count']} / средний {score_out_of_ten(row['average']):.1f}/10"
             for row in summary["categories"]
         )
         labels = {
@@ -206,7 +214,8 @@ def build_dispatcher(
         for metric, label in labels.items():
             row = summary["leaders"][metric]
             if row and row["username"]:
-                lines.append(f"- {label}: @{row['username']} / {row['value']}")
+                metric_value = score_out_of_ten(row["value"])
+                lines.append(f"- {label}: @{row['username']} / {metric_value:.1f}/10")
         await message.answer("\n".join(lines))
 
     @router.message(Command("history"))
@@ -227,7 +236,7 @@ def build_dispatcher(
         pages = max(1, (total + page_size - 1) // page_size)
         lines = [f"Все находки / страница {page}/{pages}", ""]
         lines.extend(
-            f"@{row['username']} / {row['score']}/100 / {row['category']} / {row['source']}"
+            f"@{row['username']} / {score_out_of_ten(row['score']):.1f}/10 / {row['category']} / {row['source']}"
             for row in rows
         )
         if page < pages:
@@ -245,7 +254,7 @@ def build_dispatcher(
             f"Пакет: {passive_hunt_batch_size}\n"
             f"Интервал: {passive_hunt_interval_seconds // 60} мин.\n"
             f"Лимит: {passive_hunt_daily_limit}/сутки\n"
-            f"Минимальный балл: {passive_hunt_min_score}"
+            f"Минимальный балл: {score_out_of_ten(passive_hunt_min_score):.1f}/10"
         )
 
     dispatcher = Dispatcher()
