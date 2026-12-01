@@ -73,6 +73,44 @@ docker compose down
 
 Данные SQLite и Telegram-сессия хранятся в именованных Docker volumes. Команда `docker compose down -v` удалит их вместе с авторизацией и историей проверок.
 
+## Простой запуск на Ubuntu без Docker
+
+```bash
+git clone https://github.com/Bloodulon/search_bot.git
+cd search_bot
+chmod +x install.sh install-service.sh
+./install.sh
+nano .env
+```
+
+После заполнения `.env` выполните первую интерактивную авторизацию:
+
+```bash
+.venv/bin/python main.py
+```
+
+Введите код Telegram. Когда бот успешно запустится, остановите его через `Ctrl+C` и установите фоновую службу:
+
+```bash
+./install-service.sh
+```
+
+Проверка состояния и логов:
+
+```bash
+sudo systemctl status username-hunter
+journalctl -u username-hunter -f
+```
+
+Обновление:
+
+```bash
+cd ~/search_bot
+git pull
+.venv/bin/python -m pip install -r requirements.txt
+sudo systemctl restart username-hunter
+```
+
 ## Настройки
 
 ```dotenv
